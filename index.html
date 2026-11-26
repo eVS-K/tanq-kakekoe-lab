@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="チャットと週ごとの勉強時間の変化から、声かけ候補が出るまでを観察する高校探究の試作。">
+  <title>声かけ判定ラボ</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="decision.js" defer></script>
+  <script src="scenarios.js" defer></script>
+  <script src="sample-scores.js" defer></script>
+  <script src="browser-client.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>声かけ判定ラボ</a>
+      <span class="top-status" id="model-status" data-state="browser">ブラウザーで実行</span>
+    </div>
+  </header>
+
+  <main class="shell" id="top">
+    <header class="intro">
+      <p class="eyebrow">高校探究プロジェクト</p>
+      <h1>いつもとの変化を見つける</h1>
+      <p>チャットと勉強時間を記録し、どんな変化があると声かけの候補になるかを試せます。</p>
+    </header>
+
+    <nav class="flow" aria-label="判定までの流れ">
+      <a href="#input"><b>01</b><span>記録を入力</span></a>
+      <a href="#emotion"><b>02</b><span>文章を数値化</span></a>
+      <a href="#compare"><b>03</b><span>普段と比較</span></a>
+      <a href="#result"><b>04</b><span>声かけを判定</span></a>
+    </nav>
+
+    <div class="steps">
+      <section class="step panel" id="input" aria-labelledby="input-title">
+        <header class="step-head">
+          <span class="step-num" aria-hidden="true">01</span>
+          <div><h2 id="input-title">記録を入力</h2><p>チャットは送った時刻ごとに、勉強時間はその日の合計を1件ずつ入れます。</p></div>
+        </header>
+        <div id="scenario-grid" class="scenario-grid" role="group" aria-label="試す記録を選択"></div>
+        <p id="scenario-detail" class="scenario-detail"></p>
+
+        <div class="input-actions">
+          <label for="analysis-day">比較する日 <input type="date" id="analysis-day" required></label>
+          <div class="button-row">
+            <button type="button" class="small-button" id="add-study">＋ 勉強時間を記録</button>
+            <button type="button" class="primary-button" id="add-chat">＋ チャットを記録</button>
+          </div>
+        </div>
+        <details class="timeline" open>
+          <summary>記録の一覧 <span id="timeline-count"></span></summary>
+          <table class="log-table" aria-label="日付、勉強時間、チャットの記録一覧">
+            <thead><tr><th scope="col">日付</th><th scope="col">勉強時間</th><th scope="col">チャット（時刻順）</th></tr></thead>
+            <tbody id="timeline-body"></tbody>
+          </table>
+        </details>
+      </section>
+
+      <section class="step panel" id="emotion" aria-labelledby="emotion-title">
+        <header class="step-head">
+          <span class="step-num" aria-hidden="true">02</span>
+          <div><h2 id="emotion-title">文章を数値化</h2><p>DeBERTaが文章に表れた感情の強さを推定し、8項目をそれぞれ0〜3点で表示します。</p></div>
+        </header>
+        <div class="chosen-chat">
+          <div class="chosen-head"><span id="chosen-label"></span><span class="provenance" id="provenance"></span></div>
+          <p id="chosen-text"></p>
+        </div>
+        <div class="axis-grid" id="axis-grid"></div>
+        <div class="model-actions">
+          <p id="model-hint"></p>
+          <button class="primary-button" id="run-model" type="button" hidden>未計算のチャットを数値化</button>
+          <button class="small-button" id="cancel-model" type="button" hidden>中止</button>
+        </div>
+        <p id="model-message" class="form-note" role="status" hidden></p>
+      </section>
+
+      <section class="step panel" id="compare" aria-labelledby="comparison-title">
+        <header class="step-head">
+          <span class="step-num" aria-hidden="true">03</span>
+          <div><h2 id="comparison-title">普段と比較</h2><p>チャットは以前の文章と、勉強時間はその日までの7日間と、その前の7日間で比べます。</p></div>
+        </header>
+        <article class="measure">
+          <div class="section-head"><h3>文章でいちばん変わった感情</h3><span class="status-tag" id="emotion-compare-state"></span></div>
+          <div id="emotion-comparison"></div>
+          <details class="measure-detail" id="axis-details" hidden>
+            <summary>8項目すべての差を見る</summary>
+            <table class="axis-table">
+              <thead><tr><th scope="col">感情</th><th scope="col">以前の値</th><th scope="col">選んだチャット</th><th scope="col">変化</th></tr></thead>
+              <tbody id="axis-table-body"></tbody>
+            </table>
+          </details>
+        </article>
+        <article class="measure">
+          <div class="section-head"><h3>1週間の勉強時間の違い</h3><span class="status-tag" id="study-compare-state"></span></div>
+          <div id="week-comparison" class="week-comparison"></div>
+          <p class="measure-note" id="study-summary"></p>
+          <details class="measure-detail">
+            <summary>どの日を使ったか見る</summary>
+            <div id="week-details" class="week-details"></div>
+          </details>
+        </article>
+      </section>
+
+      <section class="step panel" id="result" aria-labelledby="decision-title">
+        <header class="step-head">
+          <span class="step-num" aria-hidden="true">04</span>
+          <div><h2 id="decision-title">声かけを判定</h2><p>どちらかが下の基準に達すると、声かけの候補になります。</p></div>
+        </header>
+        <div class="thresholds">
+          <div class="section-head"><h3>どのくらい変わったら候補にする？</h3><button type="button" class="plain-button" id="reset-thresholds">基準を元に戻す</button></div>
+          <div class="slider-pair">
+            <div class="slider-group">
+              <label for="emotion-threshold">感情の強さが何点変わったら？ <output id="emotion-value" for="emotion-threshold"></output></label>
+              <input type="range" id="emotion-threshold" min="0.1" max="3" step="0.01" value="0.8">
+              <div class="range-ends"><span>0.10点</span><span>3.00点</span></div>
+            </div>
+            <div class="slider-group">
+              <label for="study-threshold">1週間の勉強時間が何分変わったら？ <output id="study-value" for="study-threshold"></output></label>
+              <input type="range" id="study-threshold" min="1" max="360" step="1" value="90">
+              <div class="range-ends"><span>1分</span><span>360分</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="verdict" id="verdict">
+          <div class="result-head"><h3 id="result-title"></h3><span class="result-date" id="result-date"></span></div>
+          <p id="result-description" class="result-description" role="status"></p>
+          <ul id="result-reasons" class="result-reasons"></ul>
+        </div>
+        <details class="method">
+          <summary>基準と計算方法</summary>
+          <ul>
+            <li>文章は直前7日以内の比較できるチャットを新しい順に最大3件使い、感情ごとに中央の値と比べます。2件なら平均、1件以下なら比較待ちです。</li>
+            <li>勉強時間は日ごとの合計を足します。比較する日を含む7日間と、その前の7日間がどちらも埋まると比べられます。勉強しなかった日は0分です。</li>
+            <li>増えた場合も減った場合も、差の大きさで判定します。どちらも比較できないときは「比較待ち」です。画面の判定と根拠が今年度の出力です。</li>
+          </ul>
+        </details>
+      </section>
+    </div>
+    <footer>入力はこのタブ内で処理し、再読み込みで消えます。声かけ判定は探究用の試作です。<br><a href="notices/">モデルとライブラリの出典</a></footer>
+  </main>
+
+  <dialog id="record-dialog" aria-labelledby="record-dialog-title">
+    <form id="record-form">
+      <div class="section-head"><h2 id="record-dialog-title"></h2><button class="plain-button" id="close-dialog" type="button">閉じる</button></div>
+      <div id="chat-fields" class="form-fields">
+        <label for="record-at">チャットの日時 <input type="datetime-local" id="record-at"></label>
+        <label for="record-text">チャット <textarea id="record-text" maxlength="500" rows="4" placeholder="試したい文章を入力"></textarea></label>
+      </div>
+      <div id="study-fields" class="form-fields">
+        <label for="record-day">勉強した日 <input type="date" id="record-day"></label>
+        <label for="record-minutes">1日の合計（分） <input type="number" id="record-minutes" min="0" max="1440" step="1" placeholder="勉強しなかった日は0"></label>
+      </div>
+      <p class="form-note" id="editor-hint"></p>
+      <p class="form-error" id="editor-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" class="plain-button" id="delete-record" hidden>この記録を削除</button><button type="submit" class="primary-button">記録を保存</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

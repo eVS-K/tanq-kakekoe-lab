@@ -1,0 +1,110 @@
+{
+  "model": "neuralnaut/deberta-wrime-emotions",
+  "revision": "4017945a83921e59f7c55b8294ca418a97ee567f",
+  "bits": 8,
+  "maxTokens": 128,
+  "rows": 96900,
+  "width": 768,
+  "pad": 96869,
+  "bytes": 235224957,
+  "groups": {
+    "encoder": [
+      {
+        "name": "encoder-00.bin",
+        "bytes": 16777216,
+        "sha256": "cb165c32c29f6fbc562c1a3234e7e6435937f91d37b4e00f23fbc437db7b8c0f"
+      },
+      {
+        "name": "encoder-01.bin",
+        "bytes": 16777216,
+        "sha256": "85d0fe8d06b4d7dfca88fd28b5fd5d61fdeb55a552918bff145f3bf940867ece"
+      },
+      {
+        "name": "encoder-02.bin",
+        "bytes": 16777216,
+        "sha256": "36567350437bbe7247036974340ac2484c5413c365016a9fd5a22737ecf88d99"
+      },
+      {
+        "name": "encoder-03.bin",
+        "bytes": 16777216,
+        "sha256": "327ff7b013c8143108e964f87857bbaf90cae7acd929f7e4babc2d4baacc2c1a"
+      },
+      {
+        "name": "encoder-04.bin",
+        "bytes": 16777216,
+        "sha256": "d2d3695f3be803c9c381d7cb42f28af62b1d9d9428dec1999ad377bc57e71995"
+      },
+      {
+        "name": "encoder-05.bin",
+        "bytes": 16777216,
+        "sha256": "7a5075e4a42d94bf9971a8054f2cc24fb952178b09ee7aa342edf898b60cb82e"
+      },
+      {
+        "name": "encoder-06.bin",
+        "bytes": 16777216,
+        "sha256": "1395ee65261842d2e0e144ef69235b003b7132fc40c7d91a15d8b046782222af"
+      },
+      {
+        "name": "encoder-07.bin",
+        "bytes": 16777216,
+        "sha256": "bd9f9d09b527b39bd9ee647c991f188a15e153cd61152a7b193fe99f282c9c5b"
+      },
+      {
+        "name": "encoder-08.bin",
+        "bytes": 16777216,
+        "sha256": "fbc38e9db78c9c79b721864f66f6fe0177d8691cd3afd6bf6e2cf6d0de4c4c1e"
+      },
+      {
+        "name": "encoder-09.bin",
+        "bytes": 6245748,
+        "sha256": "3008b57e2768fbb7c0ed204b53668af0f813975f0d16f465369e78b46e3c2a0a"
+      }
+    ],
+    "embedding": [
+      {
+        "name": "embedding-00.bin",
+        "bytes": 16777216,
+        "sha256": "05cd5e0de238a78e2ca99d2f995404dc6c3de61c2d05a823be04eae6ee882ab3"
+      },
+      {
+        "name": "embedding-01.bin",
+        "bytes": 16777216,
+        "sha256": "843e5b4db0ee167e3799b50c1bce6915d6fdf5eec0ab0ce5eab8be57f1988acb"
+      },
+      {
+        "name": "embedding-02.bin",
+        "bytes": 16777216,
+        "sha256": "ba606b390519cf7e2e3709cc6301a7134aa3df6009a45f40316295bb247c3cc9"
+      },
+      {
+        "name": "embedding-03.bin",
+        "bytes": 16777216,
+        "sha256": "4815e122a9c2a11a9b173bd1e7a727616e7599bd17d1723ee8cd3d7cd00ae91f"
+      },
+      {
+        "name": "embedding-04.bin",
+        "bytes": 7310336,
+        "sha256": "275526034ac1257322abb60cc49cf9cc7c084c607fb59999c53102f6ee1f2ddc"
+      }
+    ],
+    "tokenizer": [
+      {
+        "name": "tokenizer.json",
+        "bytes": 3176134,
+        "sha256": "a6cdc092e664b064e159786c7dfdf7f8d1fea5b89f4e0654af98c0fad7737acf"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 1331,
+        "sha256": "91f384de208e1ea5cd3684bd20b78b37fac4f8c6afee2780c2c8af904ae5e128"
+      }
+    ],
+    "scales": [
+      {
+        "name": "embedding-scales.bin",
+        "bytes": 387600,
+        "sha256": "44056dbc19263f640ab6e31cc79840625e6a5be3a03979046ea5d4e6955d5101"
+      }
+    ]
+  }
+}
