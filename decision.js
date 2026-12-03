@@ -2,7 +2,8 @@
 
 const ChangeDecision = (() => {
   const AXES = Object.freeze(["喜び", "悲しみ", "期待", "驚き", "怒り", "恐れ", "嫌悪", "信頼"]);
-  const DEFAULTS = Object.freeze({ emotion: 0.8, study: 90 });
+  const DEFAULTS = Object.freeze({ emotion: 0.6, study: 90 });
+  const EMOTION_RULE = Object.freeze({ recent: 7, earlier: 21, minRecent: 3, minEarlier: 4 });
   const DAY = 86_400_000;
   const inRange = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
   const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -62,25 +63,59 @@ const ChangeDecision = (() => {
     };
   }
 
-  function emotionSignal(day, chats, chatId, threshold) {
+  function emotionPeriods(day, chats, chatId) {
     const ordered = chats.toSorted((a, b) => a.at.localeCompare(b.at));
     const index = ordered.findIndex(chat => chat.id === chatId && chat.at.startsWith(day));
     const chat = ordered[index] ?? null;
-    const prior = chat ? ordered.slice(0, index)
-      .filter(item => item.scores && item.at.slice(0, 10) >= offsetDay(day, -7)).slice(-3) : [];
-    const scores = chat?.scores?.map(round);
-    if (!scores || prior.length < 2) {
-      const axes = AXES.map((label, i) => ({ label, latest: scores?.[i] ?? null }));
-      const state = !chat ? "empty" : scores ? "history" : "unscored";
-      return { state, chat, prior, axes, threshold };
+    const start = offsetDay(day, 1 - EMOTION_RULE.recent - EMOTION_RULE.earlier);
+    const recentStart = offsetDay(day, 1 - EMOTION_RULE.recent);
+    const eligible = index >= 0 ? ordered.slice(0, index + 1) : ordered;
+    const groups = new Map();
+    for (const row of eligible) {
+      const date = row.at.slice(0, 10);
+      if (date < start || date > day) continue;
+      if (!groups.has(date)) groups.set(date, []);
+      groups.get(date).push(row);
     }
+    const days = [];
+    let unscored = 0;
+    for (const [date, rows] of groups) {
+      const scored = rows.filter(row => row.scores);
+      unscored += rows.length - scored.length;
+      if (!scored.length) continue;
+      const scores = AXES.map((_, i) => round(median(scored.map(row => round(row.scores[i])))));
+      days.push({ day: date, count: scored.length, scores, chats: scored });
+    }
+    return {
+      chat, unscored,
+      earlier: { start, end: offsetDay(recentStart, -1), days: days.filter(row => row.day < recentStart) },
+      recent: { start: recentStart, end: day, days: days.filter(row => row.day >= recentStart) }
+    };
+  }
+
+  function emotionSignal(day, chats, chatId, threshold) {
+    const periods = emotionPeriods(day, chats, chatId);
+    const { chat, recent, earlier } = periods;
+    const minMatching = Math.max(3, Math.ceil(recent.days.length * 2 / 3));
+    const dailyThreshold = round(threshold / 2);
+    const ready = recent.days.length >= EMOTION_RULE.minRecent && earlier.days.length >= EMOTION_RULE.minEarlier;
     const axes = AXES.map((label, i) => {
-      const baseline = round(median(prior.map(item => round(item.scores[i]))));
-      return { label, latest: scores[i], baseline, delta: round(scores[i] - baseline) };
+      const selected = chat?.scores ? round(chat.scores[i]) : null;
+      const baseline = earlier.days.length ? round(median(earlier.days.map(row => row.scores[i]))) : null;
+      const latest = recent.days.length ? round(median(recent.days.map(row => row.scores[i]))) : null;
+      if (!ready) return { label, selected, baseline, latest };
+      const delta = round(latest - baseline);
+      const matchingDays = recent.days.filter(row =>
+        Math.sign(delta) * round(row.scores[i] - baseline) >= dailyThreshold).map(row => row.day);
+      const hit = Math.abs(delta) >= threshold && matchingDays.length >= minMatching;
+      return { label, selected, baseline, latest, delta, matchingDays, hit };
     });
-    const size = Math.max(...axes.map(axis => Math.abs(axis.delta)));
-    const leading = axes.filter(axis => Math.abs(axis.delta) === size);
-    return { state: "ready", chat, prior, axes, leading, size, threshold };
+    const hit = axes.filter(axis => axis.hit);
+    const ranked = (hit.length ? hit : axes).map((axis, index) => ({
+      axis, index, size: Math.abs(axis.delta ?? 0)
+    })).toSorted((a, b) => b.size - a.size);
+    return { ...periods, axes, state: ready ? "ready" : "history", threshold,
+      focus: axes.indexOf(ranked[0].axis), hit, minMatching, dailyThreshold };
   }
 
   function analyze(data, day, selectedId, thresholds = DEFAULTS) {
@@ -100,12 +135,15 @@ const ChangeDecision = (() => {
     const emotion = emotionSignal(day, data.chats, selectedId, thresholds.emotion);
     const study = studySignal(day, minutesByDay, thresholds.study);
     const available = Object.entries({ emotion, study }).filter(([, signal]) => signal.state === "ready");
-    const triggered = available.filter(([, signal]) => signal.size >= signal.threshold).map(([key]) => key);
+    const triggered = [
+      ...(emotion.hit.length ? ["emotion"] : []),
+      ...(study.state === "ready" && study.size >= study.threshold ? ["study"] : [])
+    ];
     const outcome = triggered.length ? "candidate" : available.length ? "quiet" : "pending";
     return { day, emotion, study, outcome, triggered, available: available.map(([key]) => key) };
   }
 
-  return { AXES, DEFAULTS, analyze, offsetDay };
+  return { AXES, DEFAULTS, EMOTION_RULE, analyze, offsetDay };
 })();
 
 if (typeof module !== "undefined") module.exports = ChangeDecision;

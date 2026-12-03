@@ -8,12 +8,13 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="チャットと週ごとの勉強時間の変化から、声かけ候補が出るまでを観察する高校探究の試作。">
   <title>声かけ判定ラボ</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="decision.js" defer></script>
-  <script src="scenarios.js" defer></script>
-  <script src="sample-scores.js" defer></script>
-  <script src="browser-client.js" defer></script>
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=352439423e83">
+  <script src="decision.js?v=352439423e83" defer></script>
+  <script src="records-store.js?v=352439423e83" defer></script>
+  <script src="scenarios.js?v=352439423e83" defer></script>
+  <script src="sample-scores.js?v=352439423e83" defer></script>
+  <script src="browser-client.js?v=352439423e83" defer></script>
+  <script src="app.js?v=352439423e83" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -45,6 +46,12 @@
         </header>
         <div id="scenario-grid" class="scenario-grid" role="group" aria-label="試す記録を選択"></div>
         <p id="scenario-detail" class="scenario-detail"></p>
+        <div class="personal-save" id="personal-save" hidden>
+          <div><h3>自分の記録</h3><p>保存すると、このブラウザーで次回も開けます。共有端末ではタブ内だけで試せます。</p>
+          <p id="storage-state" role="status"></p></div>
+          <div class="button-row"><button class="small-button" id="save-personal" type="button">このブラウザーに保存</button>
+          <button class="plain-button" id="delete-personal" type="button" hidden>保存したコピーを削除</button></div>
+        </div>
 
         <div class="input-actions">
           <label for="analysis-day">比較する日 <input type="date" id="analysis-day" required></label>
@@ -83,17 +90,27 @@
       <section class="step panel" id="compare" aria-labelledby="comparison-title">
         <header class="step-head">
           <span class="step-num" aria-hidden="true">03</span>
-          <div><h2 id="comparison-title">普段と比較</h2><p>チャットは以前の文章と、勉強時間はその日までの7日間と、その前の7日間で比べます。</p></div>
+          <div><h2 id="comparison-title">普段と比較</h2><p>文章に表れた変化が何日か続いたかと、1週間の勉強時間がどれだけ変わったかを見ます。</p></div>
         </header>
         <article class="measure">
-          <div class="section-head"><h3>文章でいちばん変わった感情</h3><span class="status-tag" id="emotion-compare-state"></span></div>
+          <div class="section-head"><h3>文章に表れた変化</h3><span class="status-tag" id="emotion-compare-state"></span></div>
           <div id="emotion-comparison"></div>
-          <details class="measure-detail" id="axis-details" hidden>
-            <summary>8項目すべての差を見る</summary>
-            <table class="axis-table">
-              <thead><tr><th scope="col">感情</th><th scope="col">以前の値</th><th scope="col">選んだチャット</th><th scope="col">変化</th></tr></thead>
-              <tbody id="axis-table-body"></tbody>
-            </table>
+          <details class="measure-detail" id="axis-details">
+            <summary>文章の計算過程を見る</summary>
+            <div class="explain-body">
+              <ol class="explain-steps">
+                <li><strong>1日ずつまとめる</strong><p>同じ日の点数を小さい順に並べ、真ん中の値をとります。真ん中が2つなら平均します。何度チャットしても、その日は1日分です。</p></li>
+                <li><strong>最近と以前を比べる</strong><p>比較する日までの7日間と、その前の21日間で、それぞれ日ごとの点数の真ん中をとります。点数のある日だけ使います。</p></li>
+                <li><strong>続いた日を数える</strong><p>最近の点数がどちらに動いたかを見ます。最近の各日も同じ方向に動いたかを数え、日数の条件を確認します。</p></li>
+              </ol>
+              <label class="axis-picker">詳しく見る感情 <select id="detail-axis"></select></label>
+              <div id="axis-evidence"></div>
+              <div class="table-wrap"><table class="axis-table">
+                <caption>8項目をまとめて見る</caption>
+                <thead><tr><th scope="col">感情</th><th scope="col">以前</th><th scope="col">最近</th><th scope="col">差</th><th scope="col">同じ方向の日</th><th scope="col">条件</th></tr></thead>
+                <tbody id="axis-table-body"></tbody>
+              </table></div>
+            </div>
           </details>
         </article>
         <article class="measure">
@@ -101,7 +118,8 @@
           <div id="week-comparison" class="week-comparison"></div>
           <p class="measure-note" id="study-summary"></p>
           <details class="measure-detail">
-            <summary>どの日を使ったか見る</summary>
+            <summary>勉強時間の計算過程を見る</summary>
+            <p class="measure-note" id="study-formula"></p>
             <div id="week-details" class="week-details"></div>
           </details>
         </article>
@@ -110,14 +128,14 @@
       <section class="step panel" id="result" aria-labelledby="decision-title">
         <header class="step-head">
           <span class="step-num" aria-hidden="true">04</span>
-          <div><h2 id="decision-title">声かけを判定</h2><p>どちらかが下の基準に達すると、声かけの候補になります。</p></div>
+          <div><h2 id="decision-title">声かけを判定</h2><p>文章で変化が続いたとき、または勉強時間の差が基準に達したときに候補になります。</p></div>
         </header>
         <div class="thresholds">
           <div class="section-head"><h3>どのくらい変わったら候補にする？</h3><button type="button" class="plain-button" id="reset-thresholds">基準を元に戻す</button></div>
           <div class="slider-pair">
             <div class="slider-group">
-              <label for="emotion-threshold">感情の強さが何点変わったら？ <output id="emotion-value" for="emotion-threshold"></output></label>
-              <input type="range" id="emotion-threshold" min="0.1" max="3" step="0.01" value="0.8">
+              <label for="emotion-threshold">最近と以前で何点変わったら？ <output id="emotion-value" for="emotion-threshold"></output></label>
+              <input type="range" id="emotion-threshold" min="0.1" max="3" step="0.01" value="0.6">
               <div class="range-ends"><span>0.10点</span><span>3.00点</span></div>
             </div>
             <div class="slider-group">
@@ -133,16 +151,12 @@
           <ul id="result-reasons" class="result-reasons"></ul>
         </div>
         <details class="method">
-          <summary>基準と計算方法</summary>
-          <ul>
-            <li>文章は直前7日以内の比較できるチャットを新しい順に最大3件使い、感情ごとに中央の値と比べます。2件なら平均、1件以下なら比較待ちです。</li>
-            <li>勉強時間は日ごとの合計を足します。比較する日を含む7日間と、その前の7日間がどちらも埋まると比べられます。勉強しなかった日は0分です。</li>
-            <li>増えた場合も減った場合も、差の大きさで判定します。どちらも比較できないときは「比較待ち」です。画面の判定と根拠が今年度の出力です。</li>
-          </ul>
+          <summary>今回の判定条件を確認する</summary>
+          <ul id="decision-evidence"></ul>
         </details>
       </section>
     </div>
-    <footer>入力はこのタブ内で処理し、再読み込みで消えます。声かけ判定は探究用の試作です。<br><a href="notices/">モデルとライブラリの出典</a></footer>
+    <footer>入力はこのブラウザー内で処理します。声かけ判定は探究用の試作です。<br><a href="notices/">モデルとライブラリの出典</a></footer>
   </main>
 
   <dialog id="record-dialog" aria-labelledby="record-dialog-title">

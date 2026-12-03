@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const { DEFAULTS, analyze } = ChangeDecision;
+  const { AXES, DEFAULTS, EMOTION_RULE, analyze } = ChangeDecision;
   const { SCENARIOS } = ChangeScenarios;
   const archived = typeof ChangeSampleScores === "undefined" ? {} : ChangeSampleScores.scores;
   const get = id => document.getElementById(id);
@@ -30,6 +30,11 @@
   let model = webRuntime ? "browser" : "offline";
   let busy = false;
   let nextId = 1;
+  let inspectedAxis = null;
+  const records = PersonalRecords.open(() => window.localStorage, analyze);
+  let storageNotice = "";
+  let personalChanged = false;
+  const changedCases = new Map();
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -122,8 +127,8 @@
     };
     get("provenance").textContent = chat?.scores ? provenance[chat.origin] : "スコアなし";
     get("axis-grid").innerHTML = axes.map(axis => `<div class="axis">
-      <div class="axis-head"><strong>${axis.label}</strong><span>${score(axis.latest)} <small>/ 3</small></span></div>
-      <progress class="axis-track" max="3" value="${axis.latest ?? 0}" aria-hidden="true"></progress>
+      <div class="axis-head"><strong>${axis.label}</strong><span>${score(axis.selected)} <small>/ 3</small></span></div>
+      <progress class="axis-track" max="3" value="${axis.selected ?? 0}" aria-hidden="true"></progress>
     </div>`).join("");
     get("model-status").dataset.state = model;
     get("model-status").textContent = {
@@ -159,33 +164,71 @@
     target.textContent = state;
   }
 
-  function showEmotionComparison(emotion) {
-    const target = get("emotion-comparison");
-    const detail = get("axis-details");
-    const ready = emotion.state === "ready";
-    detail.hidden = !ready;
-    if (!ready) {
-      flag("emotion-compare-state", "比較待ち", false);
-      target.replaceChildren(element("p", "measure-note", {
-        empty: "記録の一覧から、比較したいチャットを選びます。",
-        unscored: "選んだチャットを数値化すると比較できます。",
-        history: `そのチャットより前に、数値化済みのチャットがあと${2 - emotion.prior.length}件必要です。`
-      }[emotion.state]));
-      get("axis-table-body").replaceChildren();
-      return;
+  const rangeLabel = range => `${dateLabel(range.start)}〜${dateLabel(range.end)}`;
+  const hasCoverage = emotion => emotion.state === "ready";
+
+  function axisCondition(axis, emotion) {
+    if (!hasCoverage(emotion)) return "日数待ち";
+    if (axis.hit) return "両方満たした";
+    const enoughDifference = Math.abs(axis.delta) >= emotion.threshold;
+    if (enoughDifference) return "続いた日数が不足";
+    return "点数の差が不足";
+  }
+
+  function showAxisEvidence(emotion) {
+    const index = inspectedAxis ?? emotion.focus;
+    const axis = emotion.axes[index];
+    get("detail-axis").value = index;
+    const evidence = get("axis-evidence");
+    evidence.replaceChildren();
+    if (hasCoverage(emotion)) {
+      evidence.append(element("p", "calculation-line",
+        `${axis.label}の変化　最近 ${score(axis.latest)} − 以前 ${score(axis.baseline)} ＝ ${signed(axis.delta, points)}`));
+      const required = emotion.minMatching;
+      const direction = axis.delta > 0 ? "上がった" : axis.delta < 0 ? "下がった" : "変化した";
+      evidence.append(element("p", "measure-note", axis.delta
+        ? `以前の値より ${points(emotion.dailyThreshold)} 以上${direction}日は ${axis.matchingDays.length}日。必要なのは ${required}日です（最低3日、かつ最近の記録の3分の2以上）。`
+        : "最近と以前の点数が同じなので、続いた変化としては数えません。"));
     }
-    const hit = emotion.size >= emotion.threshold;
-    flag("emotion-compare-state", hit ? "基準に達した" : "基準より小さい", hit);
-    const highlights = emotion.leading.map(axis => `<li><strong>${axis.label}</strong>
-      <span>${score(axis.baseline)} <span aria-hidden="true">→</span><span class="sr-only"> から </span> ${score(axis.latest)}点</span>
-      <b>${signed(axis.delta, points)}</b></li>`).join("");
-    target.innerHTML = emotion.size === 0
-      ? '<p class="measure-note">8項目とも以前の値と同じです（差は0.00点）。</p>'
-      : `<ul class="emotion-highlights">${highlights}</ul>`;
-    target.append(element("p", "measure-note", "比較したチャット " + emotion.prior.map(chatLabel).join(" ・ ")));
-    get("axis-table-body").innerHTML = emotion.axes.map(axis => `<tr>
-      <th scope="row">${axis.label}</th><td>${score(axis.baseline)}</td><td>${score(axis.latest)}</td>
-      <td>${signed(axis.delta, points)}</td></tr>`).join("");
+    const columns = element("div", "day-columns");
+    for (const [label, period] of [["以前の21日", emotion.earlier], ["最近の7日", emotion.recent]]) {
+      const column = element("div", "day-column");
+      column.append(element("h4", "", `${label}　${rangeLabel(period)}`));
+      const list = element("ul", "daily-points");
+      for (const entry of period.days) {
+        const item = element("li");
+        const point = entry.scores[index];
+        const counted = axis.matchingDays?.includes(entry.day);
+        const marker = period === emotion.recent && hasCoverage(emotion) ? (counted ? " · 数えた日" : "") : "";
+        const daily = element("strong", "", `${dateLabel(entry.day)}　${points(point)}${marker}`);
+        const values = entry.chats.map(chat => score(chat.scores[index])).join(" / ");
+        item.append(daily, element("span", "", `その日の${entry.count}件　${values}`));
+        list.append(item);
+      }
+      column.append(period.days.length ? list : element("p", "measure-note", "点数のある日はありません。"));
+      columns.append(column);
+    }
+    evidence.append(columns);
+  }
+
+  function showEmotionComparison(emotion) {
+    const { recent, earlier, hit, axes, threshold, unscored } = emotion;
+    const target = get("emotion-comparison");
+    const ready = hasCoverage(emotion);
+    flag("emotion-compare-state", !ready ? "比較待ち" : hit.length ? "変化が続いた" : "今回は条件未満", hit.length > 0);
+    target.replaceChildren(element("p", "period-line",
+      `以前 ${rangeLabel(earlier)}（${earlier.days.length}日分） ／ 最近 ${rangeLabel(recent)}（${recent.days.length}日分）`));
+    const focus = axes[emotion.focus];
+    const summary = ready
+      ? `${focus.label}は ${score(focus.baseline)}点から${score(focus.latest)}点へ。点数の差は ${points(Math.abs(focus.delta))}（基準 ${points(threshold)}）、同じ方向の日は ${focus.matchingDays.length}日（必要 ${emotion.minMatching}日）です。`
+      : `比較には、以前に${EMOTION_RULE.minEarlier}日分、最近に${EMOTION_RULE.minRecent}日分以上の数値化済みチャットが必要です。`;
+    target.append(element("p", "measure-note", summary));
+    if (unscored) target.append(element("p", "measure-note", `数値化前のチャット${unscored}件は計算から外しています。`));
+    if (emotion.chat) target.append(element("p", "measure-note", `${chatLabel(emotion.chat)}までのチャットで計算しています。`));
+    get("axis-table-body").innerHTML = axes.map(axis => `<tr><th scope="row">${axis.label}</th>
+      <td>${score(axis.baseline)}</td><td>${score(axis.latest)}</td><td>${ready ? signed(axis.delta, points) : "—"}</td>
+      <td>${ready ? axis.matchingDays.length + "日" : "—"}</td><td>${axisCondition(axis, emotion)}</td></tr>`).join("");
+    showAxisEvidence(emotion);
   }
 
   function showStudy(study) {
@@ -202,6 +245,9 @@
       ? (study.delta === 0 ? "2つの期間の勉強時間は同じです。"
         : `前の7日間より${minutes(study.size)}${study.delta > 0 ? "長く" : "短く"}なりました。`)
       : "それぞれ7日分が埋まると、週の合計を比べられます。勉強しなかった日は0分を入れます。";
+    get("study-formula").textContent = ready
+      ? `直近 ${minutes(study.recent.total)} − 前の7日間 ${minutes(study.previous.total)} ＝ ${signed(study.delta, minutes)}。差の大きさ ${minutes(study.size)} を基準 ${minutes(study.threshold)} と比べます。`
+      : `前の7日間はあと${7 - study.previous.count}日、直近の7日間はあと${7 - study.recent.count}日です。`;
     get("week-details").innerHTML = periods.map(([label, week]) => `<div><h4>${label}</h4><dl>
       ${week.rows.map(row => `<div><dt>${dateLabel(row.day)}</dt><dd>${minutes(row.minutes)}</dd></div>`).join("")}
       </dl></div>`).join("");
@@ -217,20 +263,27 @@
     const summary = get("result-description");
     const list = get("result-reasons");
     list.replaceChildren();
+    get("decision-evidence").replaceChildren(
+      element("li", "", `文章　${!hasCoverage(emotion) ? "比較に必要な日数を待ちます。" :
+        emotion.hit.length ? emotion.hit.map(axis => axis.label).join("・") + "が点数と日数の条件を満たしました。" :
+          "点数と続いた日数の両方を満たした項目はありません。"}`),
+      element("li", "", `勉強時間　${study.state !== "ready" ? "両方の週に7日分の記録が必要です。" :
+        `差は${minutes(study.size)}、基準は${minutes(study.threshold)}です。`}`),
+      element("li", "", "文章か勉強時間のどちらかで条件を満たすと候補になります。"));
     if (outcome === "pending") {
       summary.textContent = "比べられる記録がそろうまで判定を待ちます。";
     } else if (outcome === "candidate") {
       summary.textContent = triggered.map(key => names[key]).join("と") + "の変化が、設定した基準に達しました。";
       for (const key of triggered) {
         const text = key === "emotion"
-          ? `${emotion.leading.map(axis => axis.label).join("・")}の差 ${points(emotion.size)} ／ 基準 ${points(thresholds.emotion)}`
+          ? `${emotion.hit.map(axis => axis.label).join("・")}で、点数と日数の条件を満たしました。`
           : `1週間の勉強時間の差 ${minutes(study.size)} ／ 基準 ${minutes(thresholds.study)}`;
         list.append(element("li", "", text));
       }
     } else {
       summary.textContent = available.length === 2
-        ? "文章も勉強時間も、変化は基準より小さくなりました。"
-        : `${names[available[0]]}の変化は基準より小さく、${names[available[0] === "study" ? "emotion" : "study"]}は比較待ちです。`;
+        ? "文章も勉強時間も、候補になる条件を満たしませんでした。"
+        : `${names[available[0]]}は候補になる条件を満たさず、${names[available[0] === "study" ? "emotion" : "study"]}は比較待ちです。`;
     }
   }
 
@@ -255,14 +308,18 @@
     get("scenario-detail").textContent = activeCase === "custom"
       ? "記録を追加して試せます。作例に切り替えても、このタブ内で入力した記録に戻れます。"
       : SCENARIOS[activeCase].detail;
+    renderRecordSaving();
     renderTimeline();
     renderAnalysis();
   }
 
   function loadCase(key) {
     activeCase = key;
+    inspectedAxis = null;
     if (key === "custom") {
       ({ data, day, selectedId } = draft);
+    } else if (changedCases.has(key)) {
+      ({ data, day, selectedId } = changedCases.get(key));
     } else {
       const scene = SCENARIOS[key];
       day = scene.lastDay;
@@ -309,14 +366,55 @@
   function store(next, onDay, chatId = latestChat(onDay, next.chats)) {
     analyze(next, onDay, chatId, thresholds);
     data = next;
-    draft = { data, day: onDay, selectedId: chatId };
-    activeCase = "custom";
     day = onDay;
     selectedId = chatId;
+    rememberChanges();
     get("record-dialog").close();
     setModelMessage("");
     renderCase();
   }
+
+  function rememberChanges() {
+    const snapshot = { data, day, selectedId };
+    if (activeCase === "custom") {
+      draft = snapshot;
+      personalChanged = true;
+      storageNotice = "";
+      renderRecordSaving();
+    } else {
+      changedCases.set(activeCase, snapshot);
+    }
+  }
+
+  function renderRecordSaving() {
+    get("personal-save").hidden = activeCase !== "custom";
+    get("delete-personal").hidden = !records.hasSaved;
+    get("storage-state").textContent = storageNotice || (personalChanged ? "このタブに未保存の変更があります。" :
+      records.hasSaved ? "このブラウザーに保存済みです。" : "このタブだけに記録しています。");
+  }
+
+  function handleStorage(action, message) {
+    try {
+      action();
+      storageNotice = message;
+    } catch (error) {
+      storageNotice = error.message?.startsWith("別のタブ")
+        ? error.message : "このブラウザーに保存できませんでした。入力はこのタブに残っています。";
+    }
+    renderRecordSaving();
+  }
+
+  get("save-personal").addEventListener("click", () => handleStorage(() => {
+    records.save(draft);
+    personalChanged = false;
+  }, "このブラウザーに保存しました。"));
+  get("delete-personal").addEventListener("click", () => {
+    if (!window.confirm("このブラウザーに保存したコピーを削除します。今開いている記録は、このタブに残ります。")) return;
+    handleStorage(() => {
+      records.clear();
+      personalChanged = false;
+    }, "保存したコピーを削除しました。このタブだけに記録しています。");
+  });
 
   get("record-form").addEventListener("submit", event => {
     event.preventDefault();
@@ -325,7 +423,10 @@
       if (kind === "chat") {
         const at = get("record-at").value;
         const text = get("record-text").value.trim();
-        const id = existing?.id ?? "user-" + nextId++;
+        let id = existing?.id;
+        if (!id) {
+          do { id = "user-" + nextId++; } while (data.chats.some(chat => chat.id === id));
+        }
         const saved = existing?.text === text ? existing : {};
         const entry = { ...saved, id, at, text };
         const chats = existing ? data.chats.map(chat => chat.id === id ? entry : chat) : [...data.chats, entry];
@@ -361,6 +462,15 @@
     option.value = key;
     get("scenario-grid").append(option);
   }
+  for (const [index, label] of AXES.entries()) {
+    const option = element("option", "", label);
+    option.value = index;
+    get("detail-axis").append(option);
+  }
+  get("detail-axis").addEventListener("change", event => {
+    inspectedAxis = Number(event.target.value);
+    showAxisEvidence(analyze(data, day, selectedId, thresholds).emotion);
+  });
   for (const key of Object.keys(DEFAULTS)) {
     const input = get(key + "-threshold");
     input.addEventListener("input", () => {
@@ -416,7 +526,7 @@
       const updated = { ...data, chats };
       analyze(updated, day, selectedId, thresholds);
       data = updated;
-      if (activeCase === "custom") draft = { data, day, selectedId };
+      rememberChanges();
       setModelMessage(`${waiting.length}件をDeBERTaで数値化しました。`);
     } catch (error) {
       if (start === data.chats) setModelMessage(error instanceof TypeError ? "モデルの処理を開始できませんでした。" : error.message);
@@ -426,6 +536,15 @@
     }
   });
 
+  try {
+    const saved = records.read();
+    if (saved) {
+      draft = saved;
+      activeCase = "custom";
+    }
+  } catch {
+    storageNotice = "保存した記録を読み込めませんでした。";
+  }
   loadCase(activeCase);
   if (localServer) {
     fetch("/api/model").then(response => response.ok ? response.json() : null).then(payload => {

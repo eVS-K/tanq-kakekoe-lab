@@ -133,6 +133,27 @@ summary { cursor: pointer; font-weight: 700; }
 .result-reasons li { color: #edf8ef; background: #ffffff10; border: 1px solid #ffffff35; padding: 3px 7px; border-radius: 5px; font-size: 13px; }
 .method { margin-top: 12px; color: var(--muted); font-size: 14px; }
 .method ul { padding-left: 19px; margin-top: 4px; }
+.personal-save { display: flex; justify-content: space-between; align-items: start; gap: 10px 16px; flex-wrap: wrap; padding: 12px; margin-top: 12px; background: #f5f9f6; border: 1px solid var(--line); border-radius: 9px; }
+.personal-save h3 { font-size: 16px; }
+.personal-save p { font-size: 14px; color: var(--muted); }
+#storage-state:not(:empty) { margin-top: 4px; font-weight: 700; }
+.period-line { font-size: 15px; font-weight: 720; margin-top: 8px; }
+.explain-body { margin-top: 10px; }
+.explain-steps { padding-left: 23px; margin: 0 0 12px; }
+.explain-steps li { padding-left: 3px; margin-bottom: 6px; }
+.explain-steps p { color: var(--muted); }
+.axis-picker { display: flex; gap: 8px; align-items: center; }
+.axis-picker select { font: inherit; color: var(--ink); padding: 4px 8px; border: 1px solid #aabeb3; border-radius: 6px; background: white; }
+.calculation-line { margin-top: 8px; font-size: 16px; font-weight: 750; }
+.day-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 8px; }
+.day-column { border: 1px solid var(--line); border-radius: 7px; padding: 8px; background: white; }
+.day-column h4, .daily-points { font-size: 14px; }
+.daily-points { padding: 0; margin-top: 3px; list-style: none; }
+.daily-points li { display: grid; gap: 2px; padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.daily-points span { color: var(--muted); }
+.table-wrap { overflow-x: auto; margin-top: 10px; }
+.axis-table { min-width: 385px; }
+.axis-table caption { text-align: left; font-weight: 720; }
 footer { padding-block: 16px 24px; color: var(--muted); font-size: 13px; }
 dialog { width: min(500px, calc(100vw - 24px)); border: 1px solid var(--line); border-radius: 12px; padding: 18px; color: var(--ink); }
 dialog::backdrop { background: #0d2520a8; }
@@ -143,6 +164,7 @@ dialog textarea { resize: vertical; }
 .dialog-actions { margin-top: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: end; }
 
 @media (max-width: 650px) {
+  .day-columns { grid-template-columns: 1fr; }
   .shell { width: calc(100% - 24px); }
   .topbar-inner { min-height: 54px; }
   .brand { font-size: 15px; gap: 7px; }
