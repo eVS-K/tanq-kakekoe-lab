@@ -35,6 +35,8 @@
   let storageNotice = "";
   let personalChanged = false;
   const changedCases = new Map();
+  const checkIns = ChangeCheckIn.makeCheckIn();
+  let currentCheckIn;
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -293,6 +295,10 @@
     showEmotionComparison(view.emotion);
     showStudy(view.study);
     showVerdict(view);
+    currentCheckIn = checkIns.show(activeCase, day, ChangeCheckIn.cueFor(view));
+    get("check-in").hidden = !currentCheckIn;
+    const message = get("check-in-text");
+    if (message.textContent !== (currentCheckIn?.text ?? "")) message.textContent = currentCheckIn?.text ?? "";
   }
 
   function setModelMessage(message) {
@@ -494,6 +500,12 @@
     return { ...body, provider: "live" };
   }
 
+  get("dismiss-check-in").addEventListener("click", () => {
+    if (!currentCheckIn) return;
+    checkIns.dismiss(currentCheckIn);
+    renderAnalysis();
+    get("result-title").focus();
+  });
   get("cancel-model").addEventListener("click", () => webRuntime?.cancel());
   get("run-model").addEventListener("click", async () => {
     const start = data.chats;
