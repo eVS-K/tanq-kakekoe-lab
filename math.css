@@ -6,6 +6,10 @@
 .math-page .panel h2 { font-size: 24px; margin-bottom: 10px; }
 .math-page .panel h3 { font-size: 17px; margin: 15px 0 5px; }
 .math-page p + p { margin-top: 8px; }
+.notation-key { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 15px; }
+.notation-key div { padding: 8px 10px; background: white; border: 1px solid var(--line); border-radius: 8px; }
+.notation-key dt { font-size: 14px; font-weight: 750; }
+.notation-key dd { font-size: 13px; color: var(--muted); }
 .formula { padding: 12px 14px; margin: 10px 0; background: #f3f8f4; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
 .formula math { font-size: 1.12rem; }
 .formula math + math { margin-top: 10px; }
@@ -23,5 +27,6 @@
 @media (max-width: 500px) {
   .math-page { width: calc(100% - 24px); }
   .math-page .panel h2 { font-size: 21px; }
+  .notation-key { grid-template-columns: 1fr; }
   .formula { padding-inline: 8px; }
 }
