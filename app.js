@@ -335,8 +335,9 @@
     showStudy(view.study);
     showVerdict(view);
     currentCheckIn = checkIns.show(activeCase, day, ChangeCheckIn.cueFor(view));
-    window.ChangeLLM?.show(currentCheckIn, activeCase, day, selectedId, view);
-    get("check-in").hidden = !currentCheckIn;
+    const pause = window.ChangeLLM?.show(currentCheckIn, activeCase, day, selectedId, view);
+    get("check-in").hidden = !currentCheckIn || pause;
+    get("check-in-paused").hidden = !pause;
     const message = get("check-in-text");
     if (message.textContent !== (currentCheckIn?.text ?? "")) message.textContent = currentCheckIn?.text ?? "";
   }

@@ -8,15 +8,15 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="チャットと週ごとの勉強時間の変化が、声かけにどうつながるかを試す高校探究の試作。">
   <title>声かけ判定ラボ</title>
-  <link rel="stylesheet" href="style.css?v=ad71ea4b9399">
-  <script src="decision.js?v=ad71ea4b9399" defer></script>
-  <script src="records-store.js?v=ad71ea4b9399" defer></script>
-  <script src="scenarios.js?v=ad71ea4b9399" defer></script>
-  <script src="sample-scores.js?v=ad71ea4b9399" defer></script>
-  <script src="check-in.js?v=ad71ea4b9399" defer></script>
-  <script src="browser-client.js?v=ad71ea4b9399" defer></script>
-  <script src="llm.js?v=ad71ea4b9399" defer></script>
-  <script src="app.js?v=ad71ea4b9399" defer></script>
+  <link rel="stylesheet" href="style.css?v=a7123c780be7">
+  <script src="decision.js?v=a7123c780be7" defer></script>
+  <script src="records-store.js?v=a7123c780be7" defer></script>
+  <script src="scenarios.js?v=a7123c780be7" defer></script>
+  <script src="sample-scores.js?v=a7123c780be7" defer></script>
+  <script src="check-in.js?v=a7123c780be7" defer></script>
+  <script src="browser-client.js?v=a7123c780be7" defer></script>
+  <script src="llm.js?v=a7123c780be7" defer></script>
+  <script src="app.js?v=a7123c780be7" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -208,6 +208,7 @@
           <summary>今回の判定条件を確認する</summary>
           <ul id="decision-evidence"></ul>
         </details>
+        <p class="form-note" id="check-in-paused" hidden>休みたい、または質問を控えてほしいという表現があるため、ここでは声かけを控えます。05で比較実験はできます。</p>
         <aside class="check-in" id="check-in" aria-labelledby="check-in-title" hidden>
           <div class="section-head">
             <h3 id="check-in-title">声かけ（定型文）</h3>
@@ -231,18 +232,34 @@
   </div>
   <div id="llm-idle" hidden><p id="llm-reason"></p><button type="button" class="small-button" id="llm-demo">「変化が続く」の作例に切り替える</button></div>
   <div id="llm-trial" hidden>
-    <div class="section-head"><label for="llm-scene">LLMに伝える場面</label><button class="plain-button" type="button" id="llm-reset">判定から作り直す</button></div>
-    <textarea rows="2" id="llm-scene" maxlength="160" aria-describedby="llm-scene-note"></textarea>
-    <p id="llm-scene-note">チャット本文は自動で渡しません。場面は160文字まで書き換えられます。04の判定には影響しません。</p>
+    <div class="section-head"><label for="llm-scene">今回の話題</label><button class="plain-button" type="button" id="llm-reset">記録から作り直す</button></div>
+    <input id="llm-scene" maxlength="60" aria-describedby="llm-scene-note">
+    <p id="llm-scene-note">選択中のチャットから、教科や活動の名前を一つ拾います。合わないときは書き換えられます。元の記録は変わりません。</p>
+    <fieldset class="llm-inputs" id="llm-inputs">
+      <legend>一緒に渡す情報</legend>
+      <label><input type="checkbox" id="llm-study"><span id="llm-study-text"></span></label>
+      <label><input type="checkbox" id="llm-emotion"><span id="llm-emotion-text"></span></label>
+      <p id="llm-chat-text"></p>
+      <p>本文を渡すのは、Bで「本文も渡す」を選んで生成したときだけです。入力はこの端末の中で処理します。</p>
+    </fieldset>
+    <p id="llm-pause" hidden>休みたい、または質問を控えてほしいという表現が見つかりました。質問を増やさず、今回は声かけを見送るのがおすすめです。下のボタンは生成文を検証するためのものです。</p>
     <div class="llm-reference"><h3>比較用の定型文 <span id="llm-facts"></span></h3><p id="llm-reference"></p></div>
     <div class="llm-options">
       <div class="llm-option" id="llm-a">
-        <h3>A　会話例つき</h3><p>40文字以内の質問を1つ</p>
+        <h3>A　話題を絞る</h3><p>話題とチェックした情報を使って、会話に誘う一言を作ります。</p>
         <button class="primary-button" type="button" id="llm-run-a">WebGPUで生成する A</button>
         <div class="llm-response" hidden><p class="llm-output"></p><p class="llm-time"></p></div>
       </div>
       <div class="llm-option" id="llm-b">
-        <h3>B　会話例なし</h3><p>55文字以内で自由に1〜2文</p>
+        <label for="llm-mode">B　比べる条件</label>
+        <select id="llm-mode">
+          <option value="raw">本文も渡す</option>
+          <option value="only">話題だけ渡す</option>
+          <option value="old">以前の方式・質問1つ</option>
+          <option value="free">以前の方式・自由に1〜2文</option>
+        </select>
+        <p id="llm-mode-note"></p>
+        <div id="llm-original" hidden><label for="llm-old">以前の場面（編集可）</label><textarea id="llm-old" rows="2" maxlength="160"></textarea></div>
         <button class="primary-button" type="button" id="llm-run-b">WebGPUで生成する B</button>
         <div class="llm-response" hidden><p class="llm-output"></p><p class="llm-time"></p></div>
       </div>
@@ -253,15 +270,23 @@
   <details class="llm-detail">
     <summary>初めての方へ｜定型文との比べ方</summary>
     <p>04では、記録の変化から声かけをするか決め、あらかじめ書いた一言を選びます。05では同じ判定をもとに、AIが新しく一言を書きます。生成はボタンを押したときだけです。</p>
-    <p>まずAを押し、文章が出たら場面を変えずにBを押します。たとえば「勉強時間が短くなった」としか伝えていないのに「忙しかったんだね」と言ったら、理由を決めつけています。短さと内容の両方を見てください。</p>
-    <p>場面を変えると前の生成文は消えます。生成文は記録に保存されません。「モデルを解放」で端末の作業用メモリを空けられます。解放や再読み込みの後は再取得が必要です。</p>
+    <p>まずAを押してから、Bの「本文も渡す」を試します。話題と指示は同じで、本文を足したときにどう変わるかがわかります。Bを「話題だけ渡す」にして、上のチェックを一つだけ残すと、勉強時間や点数を渡す効果を個別に比べられます。</p>
+    <p>たとえば「勉強時間が短くなった」としか伝えていないのに「忙しかったんだね」と言ったら、理由を決めつけています。本人の言葉をそのまま返していないか、休みたい人に質問していないかも見てください。</p>
+    <p>条件が変わると該当する生成文は消えます。生成文は記録に保存されません。「モデルを解放」で端末の作業用メモリを空けられます。解放や再読み込みの後は再取得が必要です。</p>
+  </details>
+  <details class="llm-detail">
+    <summary>比較実験の結果｜本文を足すとどう変わった？</summary>
+    <p>作例2件と架空の記録10件で、同じモデルに声かけを作らせました。40文字以内で「？」で終わったのは、以前の質問形式で10件、Aで12件、Bの「本文も渡す」で8件でした。Aで数値を両方外した場合も12件でした。これは形式の確認で、自然さの点数ではありません。</p>
+    <p>「物理のグラフ、どこから手をつければいいか迷う。」という例では、Aは「物理のグラフ、ちょっと話してみる？」、Bは本人の文をそのまま返しました。一方、数学の復習の例では、Aの「いかがでしょうか？」よりBの「少し話してみる？」の方がくだけた表現でした。</p>
+    <p>作例「変化が続く」ではAとBが同じ文になることもあります。「勉強時間が変化」に切り替えると、違いを試せます。休みたいという記録にも質問が出たため、該当する表現を見つけたときは04の定型文を控えます。語句の照合なので見落としや誤りもあります。</p>
   </details>
   <details class="llm-detail">
     <summary>仕組みを詳しく｜WebGPUと文章生成の条件</summary>
     <p>02のDeBERTaは文章を8項目の点数にします。05で使うのは別のモデルです。Qwenは指示・会話例・場面をトークン（単語やその一部など）に分け、次に続くトークンを1つずつ選んで文章を作ります。入力に使うのは上の指示欄で確認できる内容だけです。</p>
     <p>約8億個の学習済みの数値を持つモデルの軽量版（q4f16）を使います。重みの一部を4ビットに圧縮し、計算には16ビットの小数表現も使います。そのため、ブラウザーからGPUに計算を頼むWebGPUと、16ビットの演算機能（shader-f16）が必要です。対応確認が通っても、空きメモリなどによっては失敗します。CPUへの自動切り替えはありません。</p>
     <p>Transformers.jsとONNX Runtime Webで実行します。出力の上限は64トークンです。思考文の出力をオフにし、繰り返しに軽いペナルティー（1.05）をかけ、毎回最も有力な候補を選びます。同じ入力では同じ文が出やすくなります。生成時間にモデルの取得・読み込みは含みません。</p>
-    <p>AとBは会話例の有無に加え、文字数や指示も異なります。どの違いが効いたかは、この比較だけでは特定できません。</p>
+    <p>話題は、選んだチャット1件とあらかじめ用意した語句を照合して決めます。長い会話全体は読みません。勉強時間は前の7日間と直近7日間の合計で、14日分がそろったときに使えます。点数は03で変化の条件を満たした項目のうち差の絶対値が最大の1項目です。以前21日間と最近7日間の日ごとの中央値をそれぞれまとめた値で、本人の気持ちを断定するものではありません。</p>
+    <p>数値は参考情報として添え、最後に話題を指定します。Bの「以前の方式」では話題・チェック・本文を使わず、04から作った場面を使います。指示も変わるため、情報を足した効果だけを測ることはできません。</p>
   </details>
 </section>
 

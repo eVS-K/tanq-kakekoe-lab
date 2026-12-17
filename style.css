@@ -134,6 +134,18 @@ summary { cursor: pointer; font-weight: 700; }
 #llm #llm-status { font-weight: 700; color: var(--deep); margin-top: 10px; }
 #llm-scene { width: 100%; display: block; padding: 10px; margin-top: 5px; resize: vertical; border-radius: 8px; border: 1px solid #98b7aa; font-size: 16px; color: var(--ink); }
 .llm-reference { background: var(--pale); margin-block: 16px 10px; }
+.llm-inputs { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 14px 0 0; min-width: 0; }
+.llm-inputs legend { font-weight: 700; padding: 0 5px; font-size: 14px; }
+#llm .llm-inputs label { display: flex; align-items: baseline; gap: 7px; font-size: 14px; font-weight: 500; padding-block: 4px; }
+.llm-inputs input { accent-color: var(--green); flex: none; }
+#llm-chat-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
+#llm #llm-pause { background: #fff2d9; padding: 10px; border-radius: 8px; color: #694609; }
+#llm-mode, #llm-old { padding: 6px; font: inherit; font-size: 14px; background: white; color: var(--ink); border: 1px solid #98b7aa; border-radius: 7px; max-width: 100%; }
+#llm-old { width: 100%; display: block; resize: vertical; }
+#llm-original { margin-top: 8px; }
+#llm #llm-original label { font-size: 13px; }
+#llm-mode { margin-left: 4px; }
+.llm-option { min-width: 0; }
 .llm-reference span { font-size: 13px; font-weight: 500; margin-left: 5px; color: var(--muted); }
 .llm-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .llm-option .primary-button { margin-top: 12px; width: 100%; padding: 10px 5px; }
