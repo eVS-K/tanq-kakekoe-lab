@@ -168,7 +168,7 @@
     get("model-status").dataset.state = model;
     get("model-status").textContent = {
       offline: "オフライン作例", preparing: "ローカルモデル未準備", ready: "DeBERTa 接続済み",
-      browser: busy ? "計算状況を見る ↓" : "WebGPUを試す ↓"
+      browser: "LLMで声かけ ↓"
     }[model];
     const waiting = data.chats.filter(item => !item.scores).length;
     const run = get("run-model");
@@ -335,6 +335,7 @@
     showStudy(view.study);
     showVerdict(view);
     currentCheckIn = checkIns.show(activeCase, day, ChangeCheckIn.cueFor(view));
+    window.ChangeLLM?.show(currentCheckIn, activeCase, day, selectedId, view);
     get("check-in").hidden = !currentCheckIn;
     const message = get("check-in-text");
     if (message.textContent !== (currentCheckIn?.text ?? "")) message.textContent = currentCheckIn?.text ?? "";
@@ -598,6 +599,10 @@
   } catch {
     storageNotice = "保存した記録を読み込めませんでした。";
   }
+  get("llm-demo")?.addEventListener("click", () => {
+    loadCase(activeCase === "shift" ? "study" : "shift");
+    get("llm").scrollIntoView();
+  });
   loadCase(activeCase);
   if (localServer) {
     fetch("/api/model").then(response => response.ok ? response.json() : null).then(payload => {

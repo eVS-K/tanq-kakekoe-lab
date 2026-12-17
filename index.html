@@ -8,20 +8,21 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="チャットと週ごとの勉強時間の変化が、声かけにどうつながるかを試す高校探究の試作。">
   <title>声かけ判定ラボ</title>
-  <link rel="stylesheet" href="style.css?v=05d1224f1d5f">
-  <script src="decision.js?v=05d1224f1d5f" defer></script>
-  <script src="records-store.js?v=05d1224f1d5f" defer></script>
-  <script src="scenarios.js?v=05d1224f1d5f" defer></script>
-  <script src="sample-scores.js?v=05d1224f1d5f" defer></script>
-  <script src="check-in.js?v=05d1224f1d5f" defer></script>
-  <script src="browser-client.js?v=05d1224f1d5f" defer></script>
-  <script src="app.js?v=05d1224f1d5f" defer></script>
+  <link rel="stylesheet" href="style.css?v=ad71ea4b9399">
+  <script src="decision.js?v=ad71ea4b9399" defer></script>
+  <script src="records-store.js?v=ad71ea4b9399" defer></script>
+  <script src="scenarios.js?v=ad71ea4b9399" defer></script>
+  <script src="sample-scores.js?v=ad71ea4b9399" defer></script>
+  <script src="check-in.js?v=ad71ea4b9399" defer></script>
+  <script src="browser-client.js?v=ad71ea4b9399" defer></script>
+  <script src="llm.js?v=ad71ea4b9399" defer></script>
+  <script src="app.js?v=ad71ea4b9399" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>声かけ判定ラボ</a>
-      <a class="top-status" id="model-status" data-state="browser" href="#emotion">WebGPUを試す ↓</a>
+      <a class="top-status" id="model-status" data-state="browser" href="#llm">LLMで声かけ ↓</a>
     </div>
   </header>
 
@@ -37,6 +38,7 @@
       <a href="#emotion"><b>02</b><span>文章を数値化<small>WebGPUで試す</small></span></a>
       <a href="#compare"><b>03</b><span>普段と比較</span></a>
       <a href="#result"><b>04</b><span>声かけを判定</span></a>
+      <a href="#llm"><b>05</b><span>声かけを生成<small>LLM・WebGPU</small></span></a>
     </nav>
 
     <div class="steps">
@@ -126,7 +128,7 @@
               <dt>文章からどう点数を出す？</dt>
               <dd>文章をトークン（単語やその一部など）に分け、文の始まりと終わりを含めて最大128個にします。各トークンを数の列に変換し、DeBERTaが前後の文脈を使って8項目の値を出します。各値を3倍し、0未満は0、3を超えたら3に収めます。たとえば0.70なら2.10点です。各項目は独立した尺度で、合計が3点になる決まりはありません。</dd>
               <dt>どこまでがモデルの仕事？</dt>
-              <dd>モデルが担当するのは文章の数値化までです。<a href="#compare">03の比較</a>と04の判定は、点数と勉強時間を使う計算ルールで行います。声かけは判定に応じて選ぶ定型文です。</dd>
+              <dd>DeBERTaが担当するのは文章の数値化までです。<a href="#compare">03の比較</a>と04の判定は、点数と勉強時間を使う計算ルールで行います。04では定型文を選び、<a href="#llm">05では別のAIで声かけを生成</a>できます。</dd>
             </dl>
             <p>参考資料（別タブ）　<a href="https://developer.mozilla.org/ja/docs/Web/API/GPU/requestAdapter" target="_blank" rel="noopener noreferrer">MDNの対応確認の解説</a> · <a href="https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html" target="_blank" rel="noopener noreferrer">ONNX Runtime Webの実行方式</a></p>
           </details>
@@ -179,7 +181,8 @@
         </header>
         <div class="web-only model-jump" hidden>
           <div><h3>文章の点数はどこで計算した？</h3><p id="score-sources"></p></div>
-          <a class="small-button" href="#emotion">↑ 02でWebGPUを試す・解説を読む</a>
+          <div class="button-row"><a class="small-button" href="#emotion">↑ 02で文章を数値化</a>
+            <a class="primary-button" href="#llm">↓ 05で声かけを生成（LLM・WebGPU）</a></div>
         </div>
         <div class="thresholds">
           <div class="section-head"><h3>どのくらい変わったら候補にする？</h3><button type="button" class="plain-button" id="reset-thresholds">基準を元に戻す</button></div>
@@ -213,6 +216,55 @@
           <p id="check-in-text"></p>
         </aside>
       </section>
+      <section class="step panel" id="llm" aria-labelledby="llm-title">
+  <header class="step-head">
+    <span class="step-num" aria-hidden="true">05</span>
+    <div><h2 id="llm-title">LLMで声かけを生成</h2>
+      <p>文章を書くAI（LLM）に、04の判定に合う一言を考えてもらいます。DeBERTaを実行せずに作例から試せます。</p></div>
+  </header>
+  <div class="llm-setup">
+    <div class="section-head"><h3>Qwen3.5-0.8B</h3><span class="status-tag" id="llm-state">WebGPU専用</span></div>
+    <p>初回は約695 MB（モデル約665 MBと実行用ファイル）を取得します。Wi-Fi推奨。モデルはHugging Faceから取得し、文章は端末の中で生成します。</p>
+    <div class="button-row"><button class="small-button" type="button" id="llm-check">ダウンロードせずに対応を確認</button>
+      <button class="small-button" type="button" id="llm-stop" hidden>中止</button></div>
+    <p role="status" id="llm-status"></p>
+  </div>
+  <div id="llm-idle" hidden><p id="llm-reason"></p><button type="button" class="small-button" id="llm-demo">「変化が続く」の作例に切り替える</button></div>
+  <div id="llm-trial" hidden>
+    <div class="section-head"><label for="llm-scene">LLMに伝える場面</label><button class="plain-button" type="button" id="llm-reset">判定から作り直す</button></div>
+    <textarea rows="2" id="llm-scene" maxlength="160" aria-describedby="llm-scene-note"></textarea>
+    <p id="llm-scene-note">チャット本文は自動で渡しません。場面は160文字まで書き換えられます。04の判定には影響しません。</p>
+    <div class="llm-reference"><h3>比較用の定型文 <span id="llm-facts"></span></h3><p id="llm-reference"></p></div>
+    <div class="llm-options">
+      <div class="llm-option" id="llm-a">
+        <h3>A　会話例つき</h3><p>40文字以内の質問を1つ</p>
+        <button class="primary-button" type="button" id="llm-run-a">WebGPUで生成する A</button>
+        <div class="llm-response" hidden><p class="llm-output"></p><p class="llm-time"></p></div>
+      </div>
+      <div class="llm-option" id="llm-b">
+        <h3>B　会話例なし</h3><p>55文字以内で自由に1〜2文</p>
+        <button class="primary-button" type="button" id="llm-run-b">WebGPUで生成する B</button>
+        <div class="llm-response" hidden><p class="llm-output"></p><p class="llm-time"></p></div>
+      </div>
+    </div>
+    <p class="llm-note">実験用の生成文をそのまま表示します。事実と違う内容や不快な表現が出ることがあります。自然に読めるか、決めつけがないか、断りやすいかを比べてみましょう。</p>
+    <details class="llm-detail"><summary>実際に渡す指示と会話例を見る</summary><div id="llm-prompts"></div></details>
+  </div>
+  <details class="llm-detail">
+    <summary>初めての方へ｜定型文との比べ方</summary>
+    <p>04では、記録の変化から声かけをするか決め、あらかじめ書いた一言を選びます。05では同じ判定をもとに、AIが新しく一言を書きます。生成はボタンを押したときだけです。</p>
+    <p>まずAを押し、文章が出たら場面を変えずにBを押します。たとえば「勉強時間が短くなった」としか伝えていないのに「忙しかったんだね」と言ったら、理由を決めつけています。短さと内容の両方を見てください。</p>
+    <p>場面を変えると前の生成文は消えます。生成文は記録に保存されません。「モデルを解放」で端末の作業用メモリを空けられます。解放や再読み込みの後は再取得が必要です。</p>
+  </details>
+  <details class="llm-detail">
+    <summary>仕組みを詳しく｜WebGPUと文章生成の条件</summary>
+    <p>02のDeBERTaは文章を8項目の点数にします。05で使うのは別のモデルです。Qwenは指示・会話例・場面をトークン（単語やその一部など）に分け、次に続くトークンを1つずつ選んで文章を作ります。入力に使うのは上の指示欄で確認できる内容だけです。</p>
+    <p>約8億個の学習済みの数値を持つモデルの軽量版（q4f16）を使います。重みの一部を4ビットに圧縮し、計算には16ビットの小数表現も使います。そのため、ブラウザーからGPUに計算を頼むWebGPUと、16ビットの演算機能（shader-f16）が必要です。対応確認が通っても、空きメモリなどによっては失敗します。CPUへの自動切り替えはありません。</p>
+    <p>Transformers.jsとONNX Runtime Webで実行します。出力の上限は64トークンです。思考文の出力をオフにし、繰り返しに軽いペナルティー（1.05）をかけ、毎回最も有力な候補を選びます。同じ入力では同じ文が出やすくなります。生成時間にモデルの取得・読み込みは含みません。</p>
+    <p>AとBは会話例の有無に加え、文字数や指示も異なります。どの違いが効いたかは、この比較だけでは特定できません。</p>
+  </details>
+</section>
+
     </div>
     <footer>入力はこのブラウザー内で処理します。声かけ判定は探究用の試作です。<br><a href="notices/">モデルとライブラリの出典</a></footer>
   </main>

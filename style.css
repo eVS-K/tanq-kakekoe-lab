@@ -123,6 +123,32 @@ summary { cursor: pointer; font-weight: 700; }
 .model-guide a { color: var(--green); text-underline-offset: 3px; }
 .model-jump { justify-content: space-between; gap: 10px; padding: 12px 14px; background: var(--pale); border-radius: 10px; margin-bottom: 14px; }
 .model-jump a { text-decoration: none; text-align: center; }
+.flow:has(a[href="#llm"]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#llm h3, #llm label { font-size: 16px; font-weight: 700; }
+#llm p { font-size: 14px; color: var(--muted); margin-top: 5px; }
+.llm-setup, .llm-reference, .llm-option { border: 1px solid var(--line); border-radius: 11px; padding: 14px 16px; }
+.llm-setup { background: #f6f9f7; margin-bottom: 16px; }
+.llm-setup .button-row, #llm-idle button { margin-top: 10px; }
+#llm .section-head { flex-wrap: wrap; }
+#llm-status:empty { display: none; }
+#llm #llm-status { font-weight: 700; color: var(--deep); margin-top: 10px; }
+#llm-scene { width: 100%; display: block; padding: 10px; margin-top: 5px; resize: vertical; border-radius: 8px; border: 1px solid #98b7aa; font-size: 16px; color: var(--ink); }
+.llm-reference { background: var(--pale); margin-block: 16px 10px; }
+.llm-reference span { font-size: 13px; font-weight: 500; margin-left: 5px; color: var(--muted); }
+.llm-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.llm-option .primary-button { margin-top: 12px; width: 100%; padding: 10px 5px; }
+.llm-response { padding-top: 10px; }
+#llm .llm-output, #llm #llm-reference { font-size: 17px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--deep); }
+#llm .llm-time { font-variant-numeric: tabular-nums; font-size: 13px; }
+#llm .llm-note { margin: 12px 0; }
+.llm-detail { font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; border-top: 1px solid var(--line); padding: 10px 0; }
+.llm-detail summary { color: var(--green); }
+.llm-detail h4 { margin-top: 10px; }
+@media (max-width: 850px) {
+  .flow:has(a[href="#llm"]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .flow a[href="#llm"] { grid-column: span 2; }
+  .flow a[href="#llm"] small { display: inline; margin-left: 10px; }
+}
 .form-note { margin-top: 8px; }
 .measure + .measure { margin-top: 10px; }
 .measure h3, .thresholds h3 { font-size: 16px; }
@@ -192,6 +218,8 @@ dialog textarea { resize: vertical; }
 .dialog-actions { margin-top: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: end; }
 
 @media (max-width: 650px) {
+  .llm-options { grid-template-columns: 1fr; }
+  .llm-setup, .llm-reference, .llm-option { padding: 12px; }
   .day-columns { grid-template-columns: 1fr; }
   .math-guide-link { margin-left: 40px; }
   .shell { width: calc(100% - 24px); }
