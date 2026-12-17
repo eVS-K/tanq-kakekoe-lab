@@ -8,20 +8,20 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="チャットと週ごとの勉強時間の変化が、声かけにどうつながるかを試す高校探究の試作。">
   <title>声かけ判定ラボ</title>
-  <link rel="stylesheet" href="style.css?v=e9a928f1e905">
-  <script src="decision.js?v=e9a928f1e905" defer></script>
-  <script src="records-store.js?v=e9a928f1e905" defer></script>
-  <script src="scenarios.js?v=e9a928f1e905" defer></script>
-  <script src="sample-scores.js?v=e9a928f1e905" defer></script>
-  <script src="check-in.js?v=e9a928f1e905" defer></script>
-  <script src="browser-client.js?v=e9a928f1e905" defer></script>
-  <script src="app.js?v=e9a928f1e905" defer></script>
+  <link rel="stylesheet" href="style.css?v=05d1224f1d5f">
+  <script src="decision.js?v=05d1224f1d5f" defer></script>
+  <script src="records-store.js?v=05d1224f1d5f" defer></script>
+  <script src="scenarios.js?v=05d1224f1d5f" defer></script>
+  <script src="sample-scores.js?v=05d1224f1d5f" defer></script>
+  <script src="check-in.js?v=05d1224f1d5f" defer></script>
+  <script src="browser-client.js?v=05d1224f1d5f" defer></script>
+  <script src="app.js?v=05d1224f1d5f" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>声かけ判定ラボ</a>
-      <span class="top-status" id="model-status" data-state="browser">ブラウザーで実行</span>
+      <a class="top-status" id="model-status" data-state="browser" href="#emotion">WebGPUを試す ↓</a>
     </div>
   </header>
 
@@ -34,7 +34,7 @@
 
     <nav class="flow" aria-label="判定までの流れ">
       <a href="#input"><b>01</b><span>記録を入力</span></a>
-      <a href="#emotion"><b>02</b><span>文章を数値化</span></a>
+      <a href="#emotion"><b>02</b><span>文章を数値化<small>WebGPUで試す</small></span></a>
       <a href="#compare"><b>03</b><span>普段と比較</span></a>
       <a href="#result"><b>04</b><span>声かけを判定</span></a>
     </nav>
@@ -79,13 +79,58 @@
           <div class="chosen-head"><span id="chosen-label"></span><span class="provenance" id="provenance"></span></div>
           <p id="chosen-text"></p>
         </div>
-        <div class="axis-grid" id="axis-grid"></div>
-        <div class="model-actions">
-          <p id="model-hint"></p>
-          <button class="primary-button" id="run-model" type="button" hidden>未計算のチャットを数値化</button>
-          <button class="small-button" id="cancel-model" type="button" hidden>中止</button>
+        <div id="model-panel">
+          <div class="web-only" hidden>
+            <h3>この端末でDeBERTaを動かす</h3>
+            <p class="model-intro">WebGPUは、ブラウザーから大量の計算が得意な部品（GPU）を使う仕組みです。使えないときは、端末の基本的な計算を担うCPUに自動で切り替わります。</p>
+          </div>
+          <div class="model-actions">
+            <div>
+              <p id="model-hint"></p>
+              <a class="input-link" id="choose-input" href="#input" hidden>01でチャットを選ぶ・記録する</a>
+              <p id="download-note" hidden></p>
+            </div>
+            <div class="button-row">
+              <button class="primary-button" id="run-model" type="button" aria-describedby="model-hint download-note" hidden>未計算のチャットを数値化</button>
+              <button class="small-button" id="cancel-model" type="button" hidden>中止</button>
+            </div>
+          </div>
+          <p id="model-message" class="form-note" role="status" hidden></p>
+          <div class="gpu-check" id="gpu-check" hidden>
+            <button class="plain-button" id="check-gpu" type="button">WebGPUの対応を確認</button>
+            <span id="gpu-check-result" role="status">確認だけならモデルのダウンロードはありません。</span>
+          </div>
         </div>
-        <p id="model-message" class="form-note" role="status" hidden></p>
+        <div class="axis-grid" id="axis-grid"></div>
+        <p class="form-note" id="truncated-note" hidden>長い文章のため、先頭から読み取り、文の区切りを含めて128トークン（文章を分けた単位）まで使いました。</p>
+        <div class="web-only model-guide" hidden>
+          <details>
+            <summary>初めての方へ｜作例や自分の文章で試すには？</summary>
+            <ol>
+              <li><strong>文章を選ぶ。</strong> 作例はすでに点数が入っているので、そのまま試せます。自分の文章なら、<a href="#input">01「記録を入力」</a>で「自分で入力」→「＋ チャットを記録」→「記録を保存」と進み、ここに戻ります。</li>
+              <li><strong>この端末で計算する。</strong> 緑の実行ボタンを押します。初回は通信量が多いので、Wi-Fiのある場所がおすすめです。「中止」で止められます。</li>
+              <li><strong>結果を見る。</strong> 完了すると、使った方法と件数がボタンの下に出ます。文章の横の表示は、その文章の点数をどう出したかを示します。作例では再計算しても点数が変わらないことがあります。</li>
+            </ol>
+            <p>たとえば「やっと解けた！」の「喜び」が高くても、本人の気持ちは断定できません。1件だけでも点数は見られますが、<a href="#result">04の判定</a>には複数日の記録が必要です。</p>
+          </details>
+          <details>
+            <summary>仕組みを詳しく｜WebGPUとCPUの切り替え、8つの点数の出し方</summary>
+            <dl>
+              <dt>何をダウンロードする？</dt>
+              <dd>日本語の文章を読み取るモデル「neuralnaut/deberta-wrime-emotions」と、その実行に必要なプログラムです。モデルをONNXという形式に変換し、重み（学習で決まった数値）を8ビットで表す量子化で容量を抑えています。分割したファイルごとにサイズとSHA-256（内容から求める照合用の値）を確認します。</dd>
+              <dt>対応確認と実行の違いは？</dt>
+              <dd>「WebGPUの対応を確認」では、requestAdapter() という機能で、GPUを使う窓口があるかブラウザーに尋ねます。ここで見つかっても、モデルの準備や計算が成功するかは実行して初めてわかります。</dd>
+              <dt>計算する場所はどう決まる？</dt>
+              <dd>画面操作とは別に処理を進めるWeb Workerの中で、モデルを動かすライブラリ「ONNX Runtime Web」がWebGPUを優先します。GPUは、数を表に並べた行列どうしの掛け算などを並行して進められます。WebGPUの表示はモデルの実行方式を表し、文章の準備などはCPUでも行います。</dd>
+              <dd>GPUが見つからない場合や、準備・計算に失敗した場合は、同じモデルをWebAssembly（ブラウザー内でプログラムを動かす仕組み）でCPU上で実行します。途中で切り替わると、方式ごとに完了した件数を表示します。</dd>
+              <dt>文章からどう点数を出す？</dt>
+              <dd>文章をトークン（単語やその一部など）に分け、文の始まりと終わりを含めて最大128個にします。各トークンを数の列に変換し、DeBERTaが前後の文脈を使って8項目の値を出します。各値を3倍し、0未満は0、3を超えたら3に収めます。たとえば0.70なら2.10点です。各項目は独立した尺度で、合計が3点になる決まりはありません。</dd>
+              <dt>どこまでがモデルの仕事？</dt>
+              <dd>モデルが担当するのは文章の数値化までです。<a href="#compare">03の比較</a>と04の判定は、点数と勉強時間を使う計算ルールで行います。声かけは判定に応じて選ぶ定型文です。</dd>
+            </dl>
+            <p>参考資料（別タブ）　<a href="https://developer.mozilla.org/ja/docs/Web/API/GPU/requestAdapter" target="_blank" rel="noopener noreferrer">MDNの対応確認の解説</a> · <a href="https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html" target="_blank" rel="noopener noreferrer">ONNX Runtime Webの実行方式</a></p>
+          </details>
+        </div>
       </section>
 
       <section class="step panel" id="compare" aria-labelledby="comparison-title">
@@ -132,6 +177,10 @@
           <span class="step-num" aria-hidden="true">04</span>
           <div><h2 id="decision-title">声かけを判定</h2><p>文章で変化が続いたとき、または勉強時間の差が基準に達したときに候補になります。</p></div>
         </header>
+        <div class="web-only model-jump" hidden>
+          <div><h3>文章の点数はどこで計算した？</h3><p id="score-sources"></p></div>
+          <a class="small-button" href="#emotion">↑ 02でWebGPUを試す・解説を読む</a>
+        </div>
         <div class="thresholds">
           <div class="section-head"><h3>どのくらい変わったら候補にする？</h3><button type="button" class="plain-button" id="reset-thresholds">基準を元に戻す</button></div>
           <div class="slider-pair">

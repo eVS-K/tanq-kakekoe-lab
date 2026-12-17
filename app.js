@@ -119,15 +119,48 @@
     if (focusKey) get(focusKey)?.focus({ preventScroll: true });
   }
 
+  const sourceLabels = new Map([
+    ["recorded", "作例の事前計算"], ["webgpu", "WebGPU"], ["wasm", "CPU"], ["live", "PC版"]
+  ]);
+
+  function sourceCounts(rows) {
+    const counts = new Map();
+    for (const row of rows) {
+      const name = sourceLabels.get(row.origin) ?? "計算方法不明";
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return Array.from(counts, ([name, n]) => `${name} ${n}件`).join("・");
+  }
+
+  if (webRuntime) {
+    for (const node of document.querySelectorAll(".web-only")) node.hidden = false;
+    get("model-panel").classList.add("web-panel");
+    const check = get("check-gpu");
+    check.addEventListener("click", async () => {
+      check.disabled = true;
+      const result = get("gpu-check-result");
+      result.textContent = "このブラウザーでWebGPUを確認しています…";
+      try {
+        const adapter = await navigator.gpu?.requestAdapter();
+        result.textContent = adapter
+          ? "WebGPUを使える可能性があります。実際に使った方法は実行後に表示します。"
+          : "WebGPUを利用できる環境が見つかりません。実行するとCPUでの計算を試します。";
+      } catch {
+        result.textContent = "WebGPUの対応を確認できませんでした。実行時にもう一度確認します。";
+      } finally {
+        check.disabled = false;
+      }
+    });
+  }
+
   function showEmotion(emotion) {
     const { chat, axes } = emotion;
     get("chosen-label").textContent = chat ? chatLabel(chat) + " のチャット" : dateLabel(day) + " のチャット";
     get("chosen-text").textContent = chat?.text ?? "この日のチャットはありません。";
-    const provenance = {
-      recorded: webRuntime ? "ブラウザー版モデルの事前計算値" : "実モデルの事前計算値",
-      live: "このPCでDeBERTa計算", webgpu: "このブラウザーでWebGPU計算", wasm: "このブラウザーでCPU計算"
-    };
-    get("provenance").textContent = chat?.scores ? provenance[chat.origin] : "スコアなし";
+    const provenance = { recorded: "実モデルの事前計算値", live: "このPCでDeBERTa計算" };
+    get("provenance").textContent = chat?.scores
+      ? ((!webRuntime && provenance[chat.origin]) || sourceLabels.get(chat.origin) || "計算方法不明") : "スコアなし";
+    get("truncated-note").hidden = !chat?.truncated;
     get("axis-grid").innerHTML = axes.map(axis => `<div class="axis">
       <div class="axis-head"><strong>${axis.label}</strong><span>${score(axis.selected)} <small>/ 3</small></span></div>
       <progress class="axis-track" max="3" value="${axis.selected ?? 0}" aria-hidden="true"></progress>
@@ -135,26 +168,32 @@
     get("model-status").dataset.state = model;
     get("model-status").textContent = {
       offline: "オフライン作例", preparing: "ローカルモデル未準備", ready: "DeBERTa 接続済み",
-      browser: webRuntime?.provider === "webgpu" ? "WebGPUを使用" :
-        webRuntime?.provider === "wasm" ? "CPUを使用" : "ブラウザーで実行"
+      browser: busy ? "計算状況を見る ↓" : "WebGPUを試す ↓"
     }[model];
     const waiting = data.chats.filter(item => !item.scores).length;
     const run = get("run-model");
     run.hidden = model !== "ready" && model !== "browser";
     run.disabled = busy || (!waiting && !(webRuntime && chat));
-    run.textContent = busy ? "DeBERTaで計算中…" : waiting
-      ? `未計算の${waiting}件を数値化` : webRuntime
-        ? "選んだチャットをここで数値化" : "未計算のチャットはありません";
+    run.textContent = busy ? "DeBERTaで計算中…" : webRuntime
+      ? (webRuntime.provider === "wasm" ? "CPUで実行" : "WebGPU優先で実行")
+      : waiting ? `未計算の${waiting}件を数値化` : "未計算のチャットはありません";
     get("cancel-model").hidden = !webRuntime || !busy;
     const hint = get("model-hint");
-    if (chat?.truncated) {
-      hint.textContent = "長い文章のため、最初の128トークン（モデルが数える文章の単位）を使いました。";
-    } else if (model === "ready") {
+    if (model === "ready") {
       hint.textContent = "新しいチャットを追加すると、このPCでDeBERTaを実行できます。";
     } else if (webRuntime) {
-      hint.textContent = webRuntime.provider
-        ? "入力したチャットはこのブラウザー内で処理します。"
-        : `実行すると初回に約${webRuntime.downloadMB} MBを取得します。WebGPUを使えない端末ではCPUで試します。`;
+      get("gpu-check").hidden = busy || Boolean(webRuntime.provider);
+      get("choose-input").hidden = Boolean(waiting || chat);
+      hint.textContent = waiting ? `未計算のチャット${waiting}件を数値化します。`
+        : chat ? "上のチャット1件を再計算します。" : "計算する文章がありません。";
+      const note = get("download-note");
+      note.hidden = false;
+      note.textContent = (webRuntime.provider ? "モデルは読み込み済みです。" :
+        `初回実行時に約${webRuntime.downloadMB} MBを取得します。`) + "入力文は外部に送信しません。";
+      const used = [...emotion.earlier.days, ...emotion.recent.days].flatMap(row => row.chats);
+      get("score-sources").textContent = (used.length ? "比較対象の内訳　" + sourceCounts(used) :
+        "比較に使える点数はまだありません。") +
+        (emotion.unscored ? `（未計算の${emotion.unscored}件は除外）` : "");
     } else {
       hint.textContent = "自由に入力した文章を数値化するには、PCで start-model.cmd を開きます。";
     }
@@ -539,7 +578,9 @@
       analyze(updated, day, selectedId, thresholds);
       data = updated;
       rememberChanges();
-      setModelMessage(`${waiting.length}件をDeBERTaで数値化しました。`);
+      setModelMessage(webRuntime ? "今回の実行が完了しました。 " + sourceCounts(scoresById.values()) +
+        (webRuntime.provider === "wasm" ? "　WebGPUが使えなかったため、CPUで計算しました。" : "")
+        : `${waiting.length}件をDeBERTaで数値化しました。`);
     } catch (error) {
       if (start === data.chats) setModelMessage(error instanceof TypeError ? "モデルの処理を開始できませんでした。" : error.message);
     } finally {
